@@ -1,7 +1,14 @@
-
 import 'package:material_ui/material_ui.dart';
-import 'package:moneynote/screens/home/home_screen.dart';
+import 'package:provider/provider.dart';
+
 import 'package:moneynote/theme/app_theme.dart';
+import 'package:moneynote/screens/auth/auth_gate.dart';
+
+import 'package:moneynote/providers/auth_provider.dart';
+import 'package:moneynote/providers/profile_provider.dart';
+import 'package:moneynote/providers/category_provider.dart';
+import 'package:moneynote/providers/transaction_provider.dart';
+import 'package:moneynote/providers/budget_provider.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -13,11 +20,20 @@ class MoneyNoteApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'MoneyNote',
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.lightTheme,
-      home: const HomeScreen(),
+    return MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => AuthProvider()),
+        ChangeNotifierProvider(create: (_) => ProfileProvider()),
+        ChangeNotifierProvider(create: (_) => CategoryProvider()),
+        ChangeNotifierProvider(create: (_) => TransactionProvider()),
+        ChangeNotifierProvider(create: (_) => BudgetProvider()),
+      ],
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        title: 'MoneyNote',
+        theme: AppTheme.lightTheme,
+        home: const AuthGate(),
+      ),
     );
   }
 }
