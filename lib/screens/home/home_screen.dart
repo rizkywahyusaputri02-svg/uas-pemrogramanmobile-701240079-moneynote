@@ -1,12 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import 'package:moneynote/providers/category_provider.dart';
-import '../transactions/transaction_screen.dart';
 import 'package:moneynote/providers/auth_provider.dart';
+import 'package:moneynote/providers/category_provider.dart';
 import 'package:moneynote/providers/transaction_provider.dart';
 import 'package:moneynote/providers/budget_provider.dart';
 import 'package:moneynote/providers/profile_provider.dart';
+
+import '../transactions/transaction_screen.dart';
+import '../statistics/statistics_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -53,7 +55,7 @@ class _HomeScreenState extends State<HomeScreen> {
       }
     }
 
-    return '${negative ? '-' : ''}Rp${buffer.toString()}';
+    return '${negative ? '-' : ''}Rp$buffer';
   }
 
   @override
@@ -63,98 +65,196 @@ class _HomeScreenState extends State<HomeScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
 
-      final userId = context.read<AuthProvider>().userId;
+      final auth = context.read<AuthProvider>();
+      final profile = context.read<ProfileProvider>();
+      final transactions = context.read<TransactionProvider>();
+      final budgets = context.read<BudgetProvider>();
+
+      final userId = auth.userId;
       if (userId == null) return;
 
       await Future.wait([
-        context.read<ProfileProvider>().loadProfile(userId),
-        context.read<TransactionProvider>().loadTransactions(
-          userId,
-          month: monthKey,
-        ),
-        context.read<BudgetProvider>().loadBudgets(
-          userId,
-          monthKey,
-        ),
+        profile.loadProfile(userId),
+        transactions.loadTransactions(userId, month: monthKey),
+        budgets.loadBudgets(userId, monthKey),
       ]);
     });
   }
 
   Future<void> _openTransactions() async {
-  if (!mounted) return;
+    if (!mounted) return;
 
-  final categoryProvider = context.read<CategoryProvider>();
-  final transactionProvider = context.read<TransactionProvider>();
-  final userId = context.read<AuthProvider>().userId;
+    final categoryProvider = context.read<CategoryProvider>();
+    final transactionProvider = context.read<TransactionProvider>();
+    final userId = context.read<AuthProvider>().userId;
 
-  if (userId == null) return;
+    if (userId == null) return;
 
-  setState(() => selectedIndex = 1);
+    setState(() => selectedIndex = 1);
 
-  await categoryProvider.loadCategories(userId);
+    await categoryProvider.loadCategories(userId);
 
-  if (!mounted) return;
+    if (!mounted) return;
 
-  await transactionProvider.loadTransactions(userId);
-}
+    await transactionProvider.loadTransactions(userId);
+  }
 
-Future<void> _showOpeningBalanceDialog() async {
-  final userId = context.read<AuthProvider>().userId;
-  if (userId == null) return;
+  // DIALOG SALDO AWAL - SUDAH DIPERBAIKI
 
-  final profileProvider = context.read<ProfileProvider>();
+  Future<void> _showOpeningBalanceDialog() async {
+    final userId = context.read<AuthProvider>().userId;
+    if (userId == null) return;
 
-  final result = await showDialog<int>(
-    context: context,
-    builder: (dialogContext) {
-      return OpeningBalanceDialog(
-        initialBalance: profileProvider.openingBalance,
+    final profileProvider = context.read<ProfileProvider>();
+
+    final result = await showDialog<int>(
+      context: context,
+      builder: (dialogContext) {
+        return _OpeningBalanceDialog(
+          initialBalance: profileProvider.openingBalance,
+        );
+      },
+    );
+
+    if (result == null || !mounted) return;
+
+    try {
+      await profileProvider.updateOpeningBalance(
+        userId: userId,
+        amount: result,
       );
-    },
-  );
 
-  if (result == null || !mounted) return;
+      if (!mounted) return;
 
-  await profileProvider.updateOpeningBalance(
-    userId: userId,
-    amount: result,
-  );
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Saldo awal berhasil diperbarui.'),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
 
-  if (!mounted) return;
-
-  ScaffoldMessenger.of(context).showSnackBar(
-    const SnackBar(
-      content: Text('Saldo awal berhasil diperbarui.'),
-    ),
-  );
-}
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Gagal menyimpan saldo awal: $e'),
+        ),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
-    final isDesktop = MediaQuery.of(context).size.width >= 900;
+    final screenWidth = MediaQuery.of(context).size.width;
+    final isDesktop = screenWidth >= 900;
 
     return Scaffold(
       backgroundColor: background,
-      body: Row(
-        children: [
-          if (isDesktop) _buildSidebar(),
-          Expanded(
-            child: selectedIndex == 1
-                ? const TransactionScreen()
-                : selectedIndex == 0
-                    ? _buildDashboard(
-                        isDesktop,
-                        auth.userName ?? 'Pengguna',
-                      )
-                    : _buildComingSoon(),
-          ),
-        ],
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          return Stack(
+            children: [
+              Positioned.fill(
+                child: _buildBackground(
+                  constraints.maxWidth,
+                  constraints.maxHeight,
+                ),
+              ),
+              Row(
+                children: [
+                  if (isDesktop) _buildSidebar(),
+                  Expanded(
+                    child: SafeArea(
+                      top: true,
+                      bottom: false,
+                      child: selectedIndex == 1
+                          ? const TransactionScreen()
+                          : selectedIndex == 2
+                              ? const StatisticsScreen()
+                              : selectedIndex == 0
+                                  ? _buildDashboard(
+                                      isDesktop,
+                                      auth.userName ?? 'Pengguna',
+                                    )
+                                  : _buildComingSoon(),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          );
+        },
       ),
       bottomNavigationBar:
           isDesktop ? null : _buildMobileNavigation(),
     );
   }
+
+  // LATAR BELAKANG
+
+  Widget _buildBackground(double width, double height) {
+    return IgnorePointer(
+      child: ClipRect(
+        child: Stack(
+          children: [
+            Positioned(
+              right: width * 0.08,
+              top: height * 0.08,
+              child: _backgroundCircle(
+                210,
+                const Color(0xFF3979F6).withValues(alpha: 0.12),
+              ),
+            ),
+            Positioned(
+              left: width * 0.08,
+              top: height * 0.32,
+              child: _backgroundCircle(
+                145,
+                const Color(0xFFF2A33A).withValues(alpha: 0.11),
+              ),
+            ),
+            Positioned(
+              right: width * 0.24,
+              bottom: height * 0.10,
+              child: _backgroundCircle(
+                240,
+                const Color(0xFF635BEB).withValues(alpha: 0.10),
+              ),
+            ),
+            Positioned(
+              left: width * 0.55,
+              bottom: height * 0.38,
+              child: _backgroundCircle(
+                105,
+                const Color(0xFF39BD9A).withValues(alpha: 0.12),
+              ),
+            ),
+            Positioned(
+              left: width * 0.30,
+              top: height * 0.70,
+              child: _backgroundCircle(
+                70,
+                const Color(0xFF3979F6).withValues(alpha: 0.10),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _backgroundCircle(double size, Color color) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: color,
+      ),
+    );
+  }
+
+  // DASHBOARD
 
   Widget _buildDashboard(bool isDesktop, String userName) {
     final transactions = context.watch<TransactionProvider>();
@@ -168,9 +268,9 @@ Future<void> _showOpeningBalanceDialog() async {
 
     return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(
-        isDesktop ? 36 : 20,
-        isDesktop ? 30 : 38,
-        isDesktop ? 36 : 20,
+        isDesktop ? 36 : 22,
+        isDesktop ? 28 : 24,
+        isDesktop ? 36 : 22,
         30,
       ),
       child: Center(
@@ -180,25 +280,30 @@ Future<void> _showOpeningBalanceDialog() async {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _buildHeader(isDesktop, userName),
-              const SizedBox(height: 26),
+              const SizedBox(height: 28),
               Row(
                 children: [
                   Icon(
                     Icons.calendar_month_rounded,
                     color: blue,
-                    size: 20,
+                    size: 21,
                   ),
-                  const SizedBox(width: 9),
+                  const SizedBox(width: 10),
                   Text(
                     currentMonth,
                     style: TextStyle(
                       color: darkBlue,
                       fontWeight: FontWeight.bold,
+                      fontSize: 15,
                     ),
+                  ),
+                  Icon(
+                    Icons.keyboard_arrow_down_rounded,
+                    color: muted,
                   ),
                 ],
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 20),
               _buildBalanceCard(
                 isDesktop,
                 balance,
@@ -211,7 +316,9 @@ Future<void> _showOpeningBalanceDialog() async {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(child: _buildBudgetCard(budgets, transactions)),
+                    Expanded(
+                      child: _buildBudgetCard(budgets, transactions),
+                    ),
                     const SizedBox(width: 20),
                     Expanded(child: _buildQuickActions()),
                   ],
@@ -224,7 +331,7 @@ Future<void> _showOpeningBalanceDialog() async {
               const SizedBox(height: 26),
               _buildTransactions(transactions),
               const SizedBox(height: 24),
-              _buildTipsCard(),
+              if (isDesktop) _buildTipsCard(),
             ],
           ),
         ),
@@ -232,18 +339,23 @@ Future<void> _showOpeningBalanceDialog() async {
     );
   }
 
+  // HEADER
+
   Widget _buildHeader(bool isDesktop, String userName) {
     return Row(
       children: [
         Container(
-          width: 52,
-          height: 52,
+          width: 54,
+          height: 54,
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: const Color(0xFFE2ECFF),
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(19),
           ),
-          child: const Text('🐱', style: TextStyle(fontSize: 28)),
+          child: const Text(
+            '🐱',
+            style: TextStyle(fontSize: 29),
+          ),
         ),
         const SizedBox(width: 14),
         Expanded(
@@ -251,34 +363,44 @@ Future<void> _showOpeningBalanceDialog() async {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Selamat datang',
+                'Selamat datang kembali!',
                 style: TextStyle(color: muted, fontSize: 12),
               ),
+              const SizedBox(height: 3),
               Text(
                 'Halo, $userName!',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: darkBlue,
-                  fontSize: isDesktop ? 24 : 20,
+                  fontSize: isDesktop ? 24 : 21,
                   fontWeight: FontWeight.w800,
                 ),
               ),
             ],
           ),
         ),
-        if (isDesktop)
-          Text(
-            'MoneyNote',
-            style: TextStyle(
-              color: blue,
-              fontSize: 20,
-              fontWeight: FontWeight.w800,
+        Container(
+          width: 48,
+          height: 48,
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: IconButton(
+            onPressed: () {},
+            icon: Icon(
+              Icons.notifications_none_rounded,
+              color: darkBlue,
+              size: 25,
             ),
           ),
+        ),
       ],
     );
   }
+
+  // KARTU SALDO
 
   Widget _buildBalanceCard(
     bool isDesktop,
@@ -289,14 +411,17 @@ Future<void> _showOpeningBalanceDialog() async {
   ) {
     return Container(
       width: double.infinity,
-      padding: EdgeInsets.all(isDesktop ? 30 : 22),
+      padding: EdgeInsets.all(isDesktop ? 30 : 23),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          colors: [Color(0xFF3979F6), Color(0xFF635BEB)],
+          colors: [
+            Color(0xFF3979F6),
+            Color(0xFF635BEB),
+          ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-        borderRadius: BorderRadius.circular(28),
+        borderRadius: BorderRadius.circular(30),
         boxShadow: [
           BoxShadow(
             color: blue.withValues(alpha: 0.22),
@@ -305,70 +430,109 @@ Future<void> _showOpeningBalanceDialog() async {
           ),
         ],
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Stack(
         children: [
-          const Text(
-            'Total Saldo',
-            style: TextStyle(color: Colors.white70, fontSize: 14),
+          Positioned(
+            right: -24,
+            top: -48,
+            child: _circle(
+              160,
+              Colors.white.withValues(alpha: 0.10),
+            ),
           ),
-          const SizedBox(height: 8),
-          profileLoading || provider.isLoading
-              ? const CircularProgressIndicator(color: Colors.white)
-              : FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    rupiah(balance),
-                    style: TextStyle(
+          Positioned(
+            right: 55,
+            bottom: -72,
+            child: _circle(
+              140,
+              Colors.white.withValues(alpha: 0.07),
+            ),
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Total Saldo',
+                style: TextStyle(
+                  color: Colors.white70,
+                  fontSize: 15,
+                ),
+              ),
+              const SizedBox(height: 9),
+              profileLoading || provider.isLoading
+                  ? const CircularProgressIndicator(
                       color: Colors.white,
-                      fontSize: isDesktop ? 36 : 30,
-                      fontWeight: FontWeight.w800,
+                    )
+                  : FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        rupiah(balance),
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: isDesktop ? 38 : 32,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
                     ),
+              const SizedBox(height: 12),
+              Text(
+                'Saldo awal: ${rupiah(openingBalance)}',
+                style: const TextStyle(
+                  color: Colors.white70,
+                  fontSize: 12,
+                ),
+              ),
+              const SizedBox(height: 13),
+              OutlinedButton.icon(
+                onPressed: _showOpeningBalanceDialog,
+                icon: const Icon(
+                  Icons.edit_rounded,
+                  size: 15,
+                ),
+                label: const Text('Atur Saldo Awal'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.white,
+                  side: const BorderSide(color: Colors.white70),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(13),
                   ),
                 ),
-          const SizedBox(height: 14),
-          Text(
-            'Saldo awal: ${rupiah(openingBalance)}',
-            style: const TextStyle(
-              color: Colors.white70,
-              fontSize: 12,
-            ),
-          ),
-          const SizedBox(height: 20),
-          OutlinedButton.icon(
-            onPressed: _showOpeningBalanceDialog,
-            icon: const Icon(Icons.edit_rounded, size: 16),
-            label: const Text('Atur Saldo Awal'),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: Colors.white,
-              side: const BorderSide(color: Colors.white70),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(13),
               ),
-            ),
-          ),
-          const SizedBox(height: 20),
-          Row(
-            children: [
-              Expanded(
-                child: _balanceDetail(
-                  Icons.south_west_rounded,
-                  'Pemasukan',
-                  rupiah(provider.totalIncome.toInt()),
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: _balanceDetail(
-                  Icons.north_east_rounded,
-                  'Pengeluaran',
-                  rupiah(provider.totalExpense.toInt()),
-                ),
+              const SizedBox(height: 22),
+              Row(
+                children: [
+                  Expanded(
+                    child: _balanceDetail(
+                      Icons.south_west_rounded,
+                      'Pemasukan',
+                      rupiah(provider.totalIncome.toInt()),
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: _balanceDetail(
+                      Icons.north_east_rounded,
+                      'Pengeluaran',
+                      rupiah(provider.totalExpense.toInt()),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _circle(double size, Color color) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: color,
       ),
     );
   }
@@ -380,8 +544,20 @@ Future<void> _showOpeningBalanceDialog() async {
   ) {
     return Row(
       children: [
-        Icon(icon, color: Colors.white, size: 20),
-        const SizedBox(width: 8),
+        Container(
+          width: 38,
+          height: 38,
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.20),
+            shape: BoxShape.circle,
+          ),
+          child: Icon(
+            icon,
+            color: Colors.white,
+            size: 19,
+          ),
+        ),
+        const SizedBox(width: 9),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -401,6 +577,7 @@ Future<void> _showOpeningBalanceDialog() async {
                   style: const TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.bold,
+                    fontSize: 14,
                   ),
                 ),
               ),
@@ -411,11 +588,14 @@ Future<void> _showOpeningBalanceDialog() async {
     );
   }
 
+  // KARTU ANGGARAN
+
   Widget _buildBudgetCard(
     BudgetProvider budgetProvider,
     TransactionProvider transactionProvider,
   ) {
     final budgets = budgetProvider.budgets;
+
     num totalBudget = 0;
     num totalSpent = 0;
 
@@ -434,60 +614,136 @@ Future<void> _showOpeningBalanceDialog() async {
         ? 0.0
         : (totalSpent / totalBudget).clamp(0.0, 1.0);
 
+    final percentText = totalBudget <= 0
+        ? 0
+        : ((totalSpent / totalBudget) * 100).round();
+
     return _card(
+      padding: const EdgeInsets.all(20),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Anggaran Bulanan',
-            style: TextStyle(
-              color: Color(0xFF17264A),
-              fontWeight: FontWeight.bold,
-              fontSize: 16,
+          Row(
+            children: [
+              _smallIcon(
+                Icons.savings_rounded,
+                const Color(0xFFFFF0D7),
+                const Color(0xFFF2A33A),
+              ),
+              const SizedBox(width: 13),
+              Expanded(
+                child: Text(
+                  'Anggaran Bulanan',
+                  style: TextStyle(
+                    color: darkBlue,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 15,
+                  ),
+                ),
+              ),
+              Text(
+                '$percentText%',
+                style: TextStyle(
+                  color: blue,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 19,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: LinearProgressIndicator(
+              value: percentage,
+              minHeight: 10,
+              backgroundColor: const Color(0xFFE8EEFC),
+              valueColor: AlwaysStoppedAnimation(
+                totalBudget > 0 && totalSpent > totalBudget
+                    ? Colors.red
+                    : blue,
+              ),
             ),
           ),
-          const SizedBox(height: 16),
-          LinearProgressIndicator(
-            value: percentage,
-            minHeight: 10,
-            borderRadius: BorderRadius.circular(10),
-            backgroundColor: const Color(0xFFE8EEFC),
-            color: totalSpent > totalBudget ? Colors.red : blue,
-          ),
-          const SizedBox(height: 12),
-          Text(
-            budgets.isEmpty
-                ? 'Belum ada anggaran bulan ini.'
-                : 'Terpakai ${rupiah(totalSpent.toInt())} dari ${rupiah(totalBudget.toInt())}',
-            style: TextStyle(color: muted, fontSize: 12),
-          ),
+          const SizedBox(height: 13),
+          if (budgetProvider.isLoading)
+            Text(
+              'Memuat anggaran...',
+              style: TextStyle(
+                color: muted,
+                fontSize: 11,
+              ),
+            )
+          else if (budgets.isEmpty)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'Belum ada anggaran bulan ini.',
+                style: TextStyle(
+                  color: muted,
+                  fontSize: 11,
+                ),
+              ),
+            )
+          else
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Flexible(
+                  child: Text(
+                    'Terpakai ${rupiah(totalSpent.toInt())}',
+                    style: TextStyle(
+                      color: muted,
+                      fontSize: 11,
+                    ),
+                  ),
+                ),
+                Flexible(
+                  child: Text(
+                    'Target ${rupiah(totalBudget.toInt())}',
+                    textAlign: TextAlign.end,
+                    style: TextStyle(
+                      color: muted,
+                      fontSize: 11,
+                    ),
+                  ),
+                ),
+              ],
+            ),
         ],
       ),
     );
   }
 
+  // MENU CEPAT
+
   Widget _buildQuickActions() {
     return _card(
+      padding: const EdgeInsets.symmetric(
+        horizontal: 12,
+        vertical: 20,
+      ),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceAround,
         children: [
           _quickAction(
-            Icons.add_circle_rounded,
+            Icons.add_rounded,
             'Tambah',
-            blue,
+            const Color(0xFF3979F6),
+            const Color(0xFFE8F0FF),
             _openTransactions,
           ),
           _quickAction(
             Icons.bar_chart_rounded,
             'Statistik',
             const Color(0xFF39BD9A),
-            () {},
+            const Color(0xFFE5F8F1),
+            () => setState(() => selectedIndex = 2),
           ),
           _quickAction(
             Icons.savings_rounded,
             'Anggaran',
             const Color(0xFFF2A33A),
-            () {},
+            const Color(0xFFFFF2DF),
+            () => setState(() => selectedIndex = 3),
           ),
         ],
       ),
@@ -498,27 +754,44 @@ Future<void> _showOpeningBalanceDialog() async {
     IconData icon,
     String title,
     Color color,
+    Color bg,
     VoidCallback action,
   ) {
-    return InkWell(
-      onTap: action,
-      borderRadius: BorderRadius.circular(14),
-      child: Column(
-        children: [
-          Icon(icon, color: color, size: 34),
-          const SizedBox(height: 7),
-          Text(
-            title,
-            style: TextStyle(
-              color: darkBlue,
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
+    return Expanded(
+      child: InkWell(
+        onTap: action,
+        borderRadius: BorderRadius.circular(16),
+        child: Column(
+          children: [
+            Container(
+              width: 54,
+              height: 54,
+              decoration: BoxDecoration(
+                color: bg,
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: Icon(
+                icon,
+                color: color,
+                size: 27,
+              ),
             ),
-          ),
-        ],
+            const SizedBox(height: 8),
+            Text(
+              title,
+              style: TextStyle(
+                color: darkBlue,
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
+
+  // TRANSAKSI TERAKHIR
 
   Widget _buildTransactions(TransactionProvider provider) {
     final items = provider.transactions.take(5).toList();
@@ -534,51 +807,101 @@ Future<void> _showOpeningBalanceDialog() async {
               style: TextStyle(
                 color: darkBlue,
                 fontWeight: FontWeight.w800,
-                fontSize: 17,
+                fontSize: 18,
               ),
             ),
             TextButton(
               onPressed: _openTransactions,
-              child: Text('Lihat semua', style: TextStyle(color: blue)),
+              child: Text(
+                'Lihat semua',
+                style: TextStyle(color: blue),
+              ),
             ),
           ],
         ),
         _card(
+          padding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 8,
+          ),
           child: provider.isLoading
-              ? const Center(child: CircularProgressIndicator())
+              ? const Padding(
+                  padding: EdgeInsets.all(20),
+                  child: Center(
+                    child: CircularProgressIndicator(),
+                  ),
+                )
               : items.isEmpty
-                  ? Text(
-                      'Belum ada transaksi bulan ini.',
-                      style: TextStyle(color: muted),
+                  ? Padding(
+                      padding: const EdgeInsets.all(22),
+                      child: Center(
+                        child: Text(
+                          'Belum ada transaksi bulan ini.',
+                          style: TextStyle(color: muted),
+                        ),
+                      ),
                     )
                   : Column(
                       children: items.map((item) {
                         final isIncome = item.type == 'income';
 
-                        return ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          leading: CircleAvatar(
-                            backgroundColor: isIncome
-                                ? const Color(0xFFE5F8F1)
-                                : const Color(0xFFFFF0E8),
-                            child: Text(item.categoryIcon),
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(
+                            vertical: 10,
                           ),
-                          title: Text(
-                            item.categoryName,
-                            style: TextStyle(
-                              color: darkBlue,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          subtitle: Text(item.note ?? ''),
-                          trailing: Text(
-                            '${isIncome ? '+' : '-'}${rupiah(item.amount)}',
-                            style: TextStyle(
-                              color: isIncome
-                                  ? const Color(0xFF15966E)
-                                  : const Color(0xFFE36B52),
-                              fontWeight: FontWeight.bold,
-                            ),
+                          child: Row(
+                            children: [
+                              _smallIcon(
+                                isIncome
+                                    ? Icons.account_balance_wallet_rounded
+                                    : Icons.restaurant_rounded,
+                                isIncome
+                                    ? const Color(0xFFE5F8F1)
+                                    : const Color(0xFFFFF0E8),
+                                isIncome
+                                    ? const Color(0xFF39BD9A)
+                                    : const Color(0xFFE6A64D),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      item.note?.isNotEmpty == true
+                                          ? item.note!
+                                          : item.categoryName,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: darkBlue,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      item.categoryName,
+                                      style: TextStyle(
+                                        color: muted,
+                                        fontSize: 11,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                '${isIncome ? '+' : '-'}${rupiah(item.amount)}',
+                                style: TextStyle(
+                                  color: isIncome
+                                      ? const Color(0xFF15966E)
+                                      : const Color(0xFFE36B52),
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ],
                           ),
                         );
                       }).toList(),
@@ -590,14 +913,21 @@ Future<void> _showOpeningBalanceDialog() async {
 
   Widget _buildTipsCard() {
     return _card(
+      padding: const EdgeInsets.all(22),
       child: Row(
         children: [
-          const Text('🐱', style: TextStyle(fontSize: 36)),
+          const Text(
+            '🐱',
+            style: TextStyle(fontSize: 38),
+          ),
           const SizedBox(width: 14),
           Expanded(
             child: Text(
               'Catat setiap pemasukan dan pengeluaran agar keuanganmu lebih teratur.',
-              style: TextStyle(color: darkBlue, height: 1.5),
+              style: TextStyle(
+                color: darkBlue,
+                height: 1.5,
+              ),
             ),
           ),
         ],
@@ -605,16 +935,41 @@ Future<void> _showOpeningBalanceDialog() async {
     );
   }
 
-  Widget _card({required Widget child}) {
+  // KOMPONEN UMUM
+
+  Widget _smallIcon(
+    IconData icon,
+    Color bg,
+    Color iconColor,
+  ) {
+    return Container(
+      width: 46,
+      height: 46,
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Icon(
+        icon,
+        color: iconColor,
+        size: 23,
+      ),
+    );
+  }
+
+  Widget _card({
+    required Widget child,
+    EdgeInsets padding = const EdgeInsets.all(20),
+  }) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(20),
+      padding: padding,
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(25),
         boxShadow: [
           BoxShadow(
-            color: blue.withValues(alpha: 0.06),
+            color: blue.withValues(alpha: 0.055),
             blurRadius: 18,
             offset: const Offset(0, 5),
           ),
@@ -624,11 +979,16 @@ Future<void> _showOpeningBalanceDialog() async {
     );
   }
 
+  // SIDEBAR DESKTOP
+
   Widget _buildSidebar() {
     return Container(
       width: 245,
       color: Colors.white,
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 30),
+      padding: const EdgeInsets.symmetric(
+        horizontal: 18,
+        vertical: 30,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -657,9 +1017,13 @@ Future<void> _showOpeningBalanceDialog() async {
           _sidebarItem(Icons.person_rounded, 'Profil', 4),
           const Spacer(),
           _card(
+            padding: const EdgeInsets.all(15),
             child: Text(
               '🐱 Catat keuanganmu, wujudkan tujuanmu!',
-              style: TextStyle(color: darkBlue, height: 1.5),
+              style: TextStyle(
+                color: darkBlue,
+                height: 1.5,
+              ),
             ),
           ),
         ],
@@ -667,7 +1031,11 @@ Future<void> _showOpeningBalanceDialog() async {
     );
   }
 
-  Widget _sidebarItem(IconData icon, String title, int index) {
+  Widget _sidebarItem(
+    IconData icon,
+    String title,
+    int index,
+  ) {
     final active = selectedIndex == index;
 
     return Padding(
@@ -676,8 +1044,6 @@ Future<void> _showOpeningBalanceDialog() async {
         onTap: () {
           if (index == 1) {
             _openTransactions();
-          } else if (index == 0) {
-            setState(() => selectedIndex = 0);
           } else {
             setState(() => selectedIndex = index);
           }
@@ -696,13 +1062,18 @@ Future<void> _showOpeningBalanceDialog() async {
           ),
           child: Row(
             children: [
-              Icon(icon, color: active ? blue : muted),
+              Icon(
+                icon,
+                color: active ? blue : muted,
+              ),
               const SizedBox(width: 13),
               Text(
                 title,
                 style: TextStyle(
                   color: active ? blue : muted,
-                  fontWeight: active ? FontWeight.bold : FontWeight.w500,
+                  fontWeight: active
+                      ? FontWeight.bold
+                      : FontWeight.w500,
                 ),
               ),
             ],
@@ -712,52 +1083,68 @@ Future<void> _showOpeningBalanceDialog() async {
     );
   }
 
+  // NAVIGASI MOBILE
+
   Widget _buildMobileNavigation() {
-    return Container(
-      height: 76,
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        boxShadow: [
-          BoxShadow(
-            color: Color(0x18000000),
-            blurRadius: 15,
-            offset: Offset(0, -4),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          _mobileItem(Icons.home_rounded, 'Beranda', 0),
-          _mobileItem(Icons.receipt_long_rounded, 'Transaksi', 1),
-          Expanded(
-            child: Center(
-              child: GestureDetector(
-                onTap: _openTransactions,
-                child: Container(
-                  width: 52,
-                  height: 52,
-                  decoration: BoxDecoration(
-                    color: blue,
-                    borderRadius: BorderRadius.circular(18),
-                  ),
-                  child: const Icon(
-                    Icons.add_rounded,
-                    color: Colors.white,
-                    size: 30,
+    return SafeArea(
+      top: false,
+      child: Container(
+        height: 76,
+        padding: const EdgeInsets.symmetric(horizontal: 5),
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          boxShadow: [
+            BoxShadow(
+              color: Color(0x18000000),
+              blurRadius: 15,
+              offset: Offset(0, -4),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            _mobileItem(Icons.home_rounded, 'Beranda', 0),
+            _mobileItem(Icons.receipt_long_rounded, 'Transaksi', 1),
+            Expanded(
+              child: Center(
+                child: GestureDetector(
+                  onTap: _openTransactions,
+                  child: Container(
+                    width: 58,
+                    height: 58,
+                    decoration: BoxDecoration(
+                      color: blue,
+                      borderRadius: BorderRadius.circular(20),
+                      boxShadow: [
+                        BoxShadow(
+                          color: blue.withValues(alpha: 0.25),
+                          blurRadius: 12,
+                          offset: const Offset(0, 5),
+                        ),
+                      ],
+                    ),
+                    child: const Icon(
+                      Icons.add_rounded,
+                      color: Colors.white,
+                      size: 34,
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-          _mobileItem(Icons.bar_chart_rounded, 'Statistik', 2),
-          _mobileItem(Icons.person_rounded, 'Profil', 4),
-        ],
+            _mobileItem(Icons.bar_chart_rounded, 'Statistik', 2),
+            _mobileItem(Icons.person_rounded, 'Profil', 4),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _mobileItem(IconData icon, String title, int index) {
+  Widget _mobileItem(
+    IconData icon,
+    String title,
+    int index,
+  ) {
     final active = selectedIndex == index;
 
     return Expanded(
@@ -765,8 +1152,6 @@ Future<void> _showOpeningBalanceDialog() async {
         onTap: () {
           if (index == 1) {
             _openTransactions();
-          } else if (index == 0) {
-            setState(() => selectedIndex = 0);
           } else {
             setState(() => selectedIndex = index);
           }
@@ -774,14 +1159,20 @@ Future<void> _showOpeningBalanceDialog() async {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, color: active ? blue : muted, size: 22),
+            Icon(
+              icon,
+              color: active ? blue : muted,
+              size: 22,
+            ),
             const SizedBox(height: 4),
             Text(
               title,
               style: TextStyle(
                 color: active ? blue : muted,
                 fontSize: 10,
-                fontWeight: active ? FontWeight.bold : FontWeight.w500,
+                fontWeight: active
+                    ? FontWeight.bold
+                    : FontWeight.w500,
               ),
             ),
           ],
@@ -795,7 +1186,11 @@ Future<void> _showOpeningBalanceDialog() async {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(Icons.construction_rounded, size: 48, color: blue),
+          Icon(
+            Icons.construction_rounded,
+            size: 48,
+            color: blue,
+          ),
           const SizedBox(height: 12),
           Text(
             'Halaman sedang disiapkan',
@@ -820,27 +1215,30 @@ Future<void> _showOpeningBalanceDialog() async {
     );
   }
 }
-class OpeningBalanceDialog extends StatefulWidget {
+
+// WIDGET DIALOG SALDO AWAL
+
+class _OpeningBalanceDialog extends StatefulWidget {
   final int initialBalance;
 
-  const OpeningBalanceDialog({
-    super.key,
+  const _OpeningBalanceDialog({
     required this.initialBalance,
   });
 
   @override
-  State<OpeningBalanceDialog> createState() =>
+  State<_OpeningBalanceDialog> createState() =>
       _OpeningBalanceDialogState();
 }
 
 class _OpeningBalanceDialogState
-    extends State<OpeningBalanceDialog> {
-  late final TextEditingController controller;
+    extends State<_OpeningBalanceDialog> {
   final formKey = GlobalKey<FormState>();
+  late final TextEditingController controller;
 
   @override
   void initState() {
     super.initState();
+
     controller = TextEditingController(
       text: widget.initialBalance.toString(),
     );
@@ -891,11 +1289,7 @@ class _OpeningBalanceDialogState
                 ),
               ),
               validator: (value) {
-                if (value == null || value.trim().isEmpty) {
-                  return 'Saldo awal harus diisi.';
-                }
-
-                final amount = int.tryParse(value.trim());
+                final amount = int.tryParse(value?.trim() ?? '');
 
                 if (amount == null || amount < 0) {
                   return 'Masukkan nominal yang valid.';
