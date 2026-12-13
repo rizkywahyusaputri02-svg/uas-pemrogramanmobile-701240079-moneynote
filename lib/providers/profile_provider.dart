@@ -13,6 +13,8 @@ class ProfileProvider extends ChangeNotifier {
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
 
+  int get openingBalance => _profile?.openingBalance ?? 0;
+
   Future<void> loadProfile(String userId) async {
     _isLoading = true;
     _errorMessage = null;
@@ -41,6 +43,24 @@ class ProfileProvider extends ChangeNotifier {
       await loadProfile(userId);
     } catch (e) {
       _errorMessage = 'Gagal memperbarui avatar: $e';
+      notifyListeners();
+      rethrow;
+    }
+  }
+
+  Future<void> updateOpeningBalance({
+    required String userId,
+    required int amount,
+  }) async {
+    try {
+      await _profileService.updateOpeningBalance(
+        userId: userId,
+        amount: amount,
+      );
+
+      await loadProfile(userId);
+    } catch (e) {
+      _errorMessage = 'Gagal memperbarui saldo awal: $e';
       notifyListeners();
       rethrow;
     }

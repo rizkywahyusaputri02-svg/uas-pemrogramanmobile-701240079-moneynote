@@ -11,7 +11,6 @@ class DatabaseHelper {
 
   Future<Database> get database async {
     if (_database != null) return _database!;
-
     _database = await _initDatabase();
     return _database!;
   }
@@ -20,9 +19,9 @@ class DatabaseHelper {
     final databasePath = await getDatabasesPath();
     final path = join(databasePath, 'moneynote.db');
 
-    return await openDatabase(
+    return openDatabase(
       path,
-      version: 3,
+      version: 4,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -31,7 +30,6 @@ class DatabaseHelper {
     );
   }
 
-  // Membuat seluruh tabel database baru.
   Future<void> _onCreate(Database db, int version) async {
     await db.execute('''
       CREATE TABLE users (
@@ -58,6 +56,7 @@ class DatabaseHelper {
         user_id TEXT PRIMARY KEY,
         display_name TEXT,
         avatar_key TEXT NOT NULL DEFAULT 'cat',
+        opening_balance INTEGER NOT NULL DEFAULT 0,
         created_at TEXT NOT NULL
       )
     ''');
@@ -106,13 +105,11 @@ class DatabaseHelper {
     await _createIndexes(db);
   }
 
-  // Migrasi database versi lama.
   Future<void> _onUpgrade(
     Database db,
     int oldVersion,
     int newVersion,
   ) async {
-    // Migrasi versi 1 ke versi 2.
     if (oldVersion < 2) {
       await db.execute('''
         CREATE TABLE users (
@@ -133,7 +130,6 @@ class DatabaseHelper {
       ''');
     }
 
-    // Migrasi versi 2 ke versi 3.
     if (oldVersion < 3) {
       await db.execute('''
         ALTER TABLE users
@@ -145,32 +141,39 @@ class DatabaseHelper {
         ADD COLUMN recovery_pin_salt TEXT
       ''');
     }
+
+    if (oldVersion < 4) {
+      await db.execute('''
+        ALTER TABLE user_profiles
+        ADD COLUMN opening_balance INTEGER NOT NULL DEFAULT 0
+      ''');
+    }
+
+    await _createIndexes(db);
   }
 
-  // Membuat index untuk mempercepat pencarian.
   Future<void> _createIndexes(Database db) async {
     await db.execute('''
-      CREATE INDEX idx_categories_user
+      CREATE INDEX IF NOT EXISTS idx_categories_user
       ON categories(user_id)
     ''');
 
     await db.execute('''
-      CREATE INDEX idx_transactions_user
+      CREATE INDEX IF NOT EXISTS idx_transactions_user
       ON transactions(user_id)
     ''');
 
     await db.execute('''
-      CREATE INDEX idx_transactions_date
+      CREATE INDEX IF NOT EXISTS idx_transactions_date
       ON transactions(user_id, transaction_date)
     ''');
 
     await db.execute('''
-      CREATE INDEX idx_budgets_user
+      CREATE INDEX IF NOT EXISTS idx_budgets_user
       ON budgets(user_id, month)
     ''');
   }
 
-  // Mengambil profil pengguna.
   Future<Map<String, dynamic>?> getUserProfile(
     String userId,
   ) async {
@@ -184,23 +187,21 @@ class DatabaseHelper {
     );
 
     if (result.isEmpty) return null;
-
     return result.first;
   }
 
-  // Menyimpan atau memperbarui avatar.
   Future<void> saveUserAvatar(
     String userId,
     String avatarKey,
   ) async {
     final db = await database;
-
     final existingProfile = await getUserProfile(userId);
 
     if (existingProfile == null) {
       await db.insert('user_profiles', {
         'user_id': userId,
         'avatar_key': avatarKey,
+        'opening_balance': 0,
         'created_at': DateTime.now().toIso8601String(),
       });
     } else {
@@ -213,7 +214,30 @@ class DatabaseHelper {
     }
   }
 
-  // Menyimpan sesi login.
+  Future<void> saveOpeningBalance(
+    String userId,
+    int amount,
+  ) async {
+    final db = await database;
+    final existingProfile = await getUserProfile(userId);
+
+    if (existingProfile == null) {
+      await db.insert('user_profiles', {
+        'user_id': userId,
+        'avatar_key': 'cat',
+        'opening_balance': amount,
+        'created_at': DateTime.now().toIso8601String(),
+      });
+    } else {
+      await db.update(
+        'user_profiles',
+        {'opening_balance': amount},
+        where: 'user_id = ?',
+        whereArgs: [userId],
+      );
+    }
+  }
+
   Future<void> saveSession(String userId) async {
     final db = await database;
 
@@ -227,7 +251,6 @@ class DatabaseHelper {
     );
   }
 
-  // Mengambil ID pengguna yang sedang login.
   Future<String?> getSessionUserId() async {
     final db = await database;
 
@@ -239,11 +262,9 @@ class DatabaseHelper {
     );
 
     if (result.isEmpty) return null;
-
     return result.first['user_id'] as String?;
   }
 
-  // Menghapus sesi ketika logout.
   Future<void> clearSession() async {
     final db = await database;
 
@@ -254,7 +275,6 @@ class DatabaseHelper {
     );
   }
 
-  // Menutup koneksi database.
   Future<void> closeDatabase() async {
     if (_database != null) {
       await _database!.close();

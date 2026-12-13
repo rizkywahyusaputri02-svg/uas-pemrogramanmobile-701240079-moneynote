@@ -20,14 +20,11 @@ class ProfileService {
       userId: userId,
       displayName: '',
       avatarKey: 'cat',
+      openingBalance: 0,
       createdAt: DateTime.now().toIso8601String(),
     );
 
-    await _databaseHelper.saveUserAvatar(
-      userId,
-      profile.avatarKey,
-    );
-
+    await _databaseHelper.saveUserAvatar(userId, profile.avatarKey);
     return profile;
   }
 
@@ -43,9 +40,21 @@ class ProfileService {
       throw ArgumentError('Avatar tidak boleh kosong.');
     }
 
-    await _databaseHelper.saveUserAvatar(
-      userId,
-      avatarKey,
-    );
+    await _databaseHelper.saveUserAvatar(userId, avatarKey);
+  }
+
+  Future<void> updateOpeningBalance({
+    required String userId,
+    required int amount,
+  }) async {
+    if (userId.trim().isEmpty) {
+      throw ArgumentError('User ID tidak boleh kosong.');
+    }
+
+    if (amount < 0) {
+      throw ArgumentError('Saldo awal tidak boleh negatif.');
+    }
+
+    await _databaseHelper.saveOpeningBalance(userId, amount);
   }
 }

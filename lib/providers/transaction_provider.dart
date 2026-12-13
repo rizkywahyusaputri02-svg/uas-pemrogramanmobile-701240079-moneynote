@@ -57,14 +57,16 @@ class TransactionProvider extends ChangeNotifier {
       );
 
       _totalIncome = (await _service.getTotalByType(
-        userId: userId,
-        type: 'income',
-      )).toDouble();
+      userId: userId,
+      type: 'income',
+      month: month,
+    )).toDouble();
 
-      _totalExpense = (await _service.getTotalByType(
-        userId: userId,
-        type: 'expense',
-      )).toDouble();
+    _totalExpense = (await _service.getTotalByType(
+      userId: userId,
+      type: 'expense',
+      month: month,
+    )).toDouble();
     } catch (e) {
       _errorMessage = 'Gagal memuat transaksi: $e';
     } finally {

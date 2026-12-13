@@ -1,5 +1,4 @@
 import 'package:flutter/foundation.dart';
-
 import '../services/auth_service.dart';
 
 class AuthProvider extends ChangeNotifier {
@@ -20,14 +19,12 @@ class AuthProvider extends ChangeNotifier {
   String? get userEmail => _userEmail;
   String? get errorMessage => _errorMessage;
 
-  // Memeriksa sesi ketika aplikasi dibuka.
   Future<void> checkAuthStatus() async {
     _isLoading = true;
     notifyListeners();
 
     try {
       final user = await _authService.getCurrentUser();
-
       if (user != null) {
         _setUser(user);
       } else {
@@ -42,7 +39,7 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  // Registrasi akun baru.
+  // Registrasi: simpan akun tanpa login otomatis.
   Future<bool> register({
     required String name,
     required String email,
@@ -61,21 +58,12 @@ class AuthProvider extends ChangeNotifier {
         recoveryPin: recoveryPin,
       );
 
-      final userId = await _authService.login(
-        email: email,
-        password: password,
-      );
+      // Pastikan tidak ada sesi login otomatis.
+      await _authService.logout();
+      _clearUser();
 
-      final user = await _authService.getCurrentUser();
-
-      if (user == null || user['id'] != userId) {
-        throw Exception('Gagal memuat akun.');
-      }
-
-      _setUser(user);
       _isLoading = false;
       notifyListeners();
-
       return true;
     } catch (e) {
       _errorMessage = _cleanError(e);
@@ -85,7 +73,6 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
-  // Login akun.
   Future<bool> login({
     required String email,
     required String password,
@@ -109,7 +96,6 @@ class AuthProvider extends ChangeNotifier {
       _setUser(user);
       _isLoading = false;
       notifyListeners();
-
       return true;
     } catch (e) {
       _errorMessage = _cleanError(e);
@@ -119,7 +105,6 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
-  // Verifikasi PIN pemulihan.
   Future<bool> verifyRecoveryPin({
     required String email,
     required String recoveryPin,
@@ -136,18 +121,15 @@ class AuthProvider extends ChangeNotifier {
 
       _isLoading = false;
       notifyListeners();
-
       return result;
     } catch (e) {
       _errorMessage = _cleanError(e);
       _isLoading = false;
       notifyListeners();
-
       return false;
     }
   }
 
-  // Mengganti password.
   Future<bool> resetPassword({
     required String email,
     required String recoveryPin,
@@ -166,18 +148,15 @@ class AuthProvider extends ChangeNotifier {
 
       _isLoading = false;
       notifyListeners();
-
       return true;
     } catch (e) {
       _errorMessage = _cleanError(e);
       _isLoading = false;
       notifyListeners();
-
       return false;
     }
   }
 
-  // Logout.
   Future<void> logout() async {
     _isLoading = true;
     notifyListeners();
