@@ -108,5 +108,7 @@ flutter_launcher_icons:
   android: true
   ios: true
   image_path: "assets/icon/moneynote_icon.png"
+  adaptive_icon_background: "#DCEEFF"
+  adaptive_icon_foreground: "assets/icon/moneynote_icon.png"
   min_sdk_android: 21
   remove_alpha_ios: true
