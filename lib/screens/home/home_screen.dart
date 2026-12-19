@@ -1,4 +1,3 @@
-
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -79,7 +78,6 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
 
-    // Periode awal selalu mengikuti bulan dan tahun sekarang.
     final now = DateTime.now();
     selectedMonth = DateTime(now.year, now.month);
 
@@ -528,8 +526,6 @@ class _HomeScreenState extends State<HomeScreen> {
                     : userName,
               ),
               const SizedBox(height: 28),
-
-              // BULAN DAN TAHUN YANG BISA DIPILIH
               InkWell(
                 onTap: _selectMonth,
                 borderRadius: BorderRadius.circular(12),
@@ -563,7 +559,6 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
               ),
-
               const SizedBox(height: 20),
               _buildBalanceCard(
                 isDesktop,
@@ -1294,14 +1289,14 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // NAVIGASI MOBILE
+  // NAVIGASI MOBILE - LIMA MENU SEIMBANG
 
   Widget _buildMobileNavigation() {
     return SafeArea(
       top: false,
       child: Container(
         height: 76,
-        padding: const EdgeInsets.symmetric(horizontal: 5),
+        padding: const EdgeInsets.symmetric(horizontal: 8),
         decoration: const BoxDecoration(
           color: Colors.white,
           boxShadow: [
@@ -1316,33 +1311,6 @@ class _HomeScreenState extends State<HomeScreen> {
           children: [
             _mobileItem(Icons.home_rounded, 'Beranda', 0),
             _mobileItem(Icons.receipt_long_rounded, 'Transaksi', 1),
-            Expanded(
-              child: Center(
-                child: GestureDetector(
-                  onTap: _openTransactions,
-                  child: Container(
-                    width: 48,
-                    height: 48,
-                    decoration: BoxDecoration(
-                      color: blue,
-                      borderRadius: BorderRadius.circular(17),
-                      boxShadow: [
-                        BoxShadow(
-                          color: blue.withValues(alpha: 0.25),
-                          blurRadius: 12,
-                          offset: const Offset(0, 5),
-                        ),
-                      ],
-                    ),
-                    child: const Icon(
-                      Icons.add_rounded,
-                      color: Colors.white,
-                      size: 30,
-                    ),
-                  ),
-                ),
-              ),
-            ),
             _mobileItem(Icons.savings_rounded, 'Anggaran', 3),
             _mobileItem(Icons.bar_chart_rounded, 'Statistik', 2),
             _mobileItem(Icons.person_rounded, 'Profil', 4),
@@ -1384,6 +1352,8 @@ class _HomeScreenState extends State<HomeScreen> {
             const SizedBox(height: 4),
             Text(
               title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 color: active ? blue : muted,
                 fontSize: 10,
