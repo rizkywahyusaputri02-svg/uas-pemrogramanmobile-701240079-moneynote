@@ -1,11 +1,13 @@
 import 'package:flutter/foundation.dart';
 import '../services/auth_service.dart';
+import '../services/notification_service.dart';
 
 class AuthProvider extends ChangeNotifier {
   final AuthService _authService = AuthService();
 
   bool _isLoading = true;
   bool _isAuthenticated = false;
+  bool _hasCheckedAuth = false;
 
   String? _userId;
   String? _userName;
@@ -14,6 +16,8 @@ class AuthProvider extends ChangeNotifier {
 
   bool get isLoading => _isLoading;
   bool get isAuthenticated => _isAuthenticated;
+  bool get hasCheckedAuth => _hasCheckedAuth;
+
   String? get userId => _userId;
   String? get userName => _userName;
   String? get userEmail => _userEmail;
@@ -25,6 +29,7 @@ class AuthProvider extends ChangeNotifier {
 
     try {
       final user = await _authService.getCurrentUser();
+
       if (user != null) {
         _setUser(user);
       } else {
@@ -33,13 +38,14 @@ class AuthProvider extends ChangeNotifier {
     } catch (e) {
       _clearUser();
       _errorMessage = _cleanError(e);
+    } finally {
+      _hasCheckedAuth = true;
+      _isLoading = false;
+      notifyListeners();
     }
-
-    _isLoading = false;
-    notifyListeners();
   }
 
-  // Registrasi: simpan akun tanpa login otomatis.
+  // Registrasi akun tanpa login otomatis.
   Future<bool> register({
     required String name,
     required String email,
@@ -58,21 +64,20 @@ class AuthProvider extends ChangeNotifier {
         recoveryPin: recoveryPin,
       );
 
-      // Pastikan tidak ada sesi login otomatis.
       await _authService.logout();
       _clearUser();
 
-      _isLoading = false;
-      notifyListeners();
       return true;
     } catch (e) {
       _errorMessage = _cleanError(e);
+      return false;
+    } finally {
       _isLoading = false;
       notifyListeners();
-      return false;
     }
   }
 
+  // Login menggunakan email dan password.
   Future<bool> login({
     required String email,
     required String password,
@@ -90,18 +95,18 @@ class AuthProvider extends ChangeNotifier {
       final user = await _authService.getCurrentUser();
 
       if (user == null) {
-        throw Exception('Akun tidak ditemukan.');
+        throw Exception('Akun tidak ditemukan. Silakan coba kembali.');
       }
 
       _setUser(user);
-      _isLoading = false;
-      notifyListeners();
       return true;
     } catch (e) {
+      _clearUser();
       _errorMessage = _cleanError(e);
+      return false;
+    } finally {
       _isLoading = false;
       notifyListeners();
-      return false;
     }
   }
 
@@ -114,19 +119,16 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final result = await _authService.verifyRecoveryPin(
+      return await _authService.verifyRecoveryPin(
         email: email,
         recoveryPin: recoveryPin,
       );
-
-      _isLoading = false;
-      notifyListeners();
-      return result;
     } catch (e) {
       _errorMessage = _cleanError(e);
+      return false;
+    } finally {
       _isLoading = false;
       notifyListeners();
-      return false;
     }
   }
 
@@ -146,14 +148,13 @@ class AuthProvider extends ChangeNotifier {
         newPassword: newPassword,
       );
 
-      _isLoading = false;
-      notifyListeners();
       return true;
     } catch (e) {
       _errorMessage = _cleanError(e);
+      return false;
+    } finally {
       _isLoading = false;
       notifyListeners();
-      return false;
     }
   }
 
@@ -162,6 +163,7 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
+      await NotificationService.instance.cancelAll();
       await _authService.logout();
     } finally {
       _clearUser();

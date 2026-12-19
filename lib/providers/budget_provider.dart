@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:moneynote/models/budget.dart';
+import 'package:moneynote/services/budget_alert_service.dart';
 import 'package:moneynote/services/budget_service.dart';
 
 class BudgetProvider extends ChangeNotifier {
@@ -47,6 +48,12 @@ class BudgetProvider extends ChangeNotifier {
         budget.userId,
         budget.month,
       );
+
+      await BudgetAlertService.instance.evaluate(
+        userId: budget.userId,
+        categoryId: budget.categoryId,
+        month: budget.month,
+      );
     } catch (e) {
       _errorMessage = 'Gagal menambahkan anggaran: $e';
       notifyListeners();
@@ -58,11 +65,36 @@ class BudgetProvider extends ChangeNotifier {
     required Budget budget,
   }) async {
     try {
+      final previous = budget.id == null
+          ? null
+          : await _service.getBudgetById(
+              budgetId: budget.id!,
+              userId: budget.userId,
+            );
+
       await _service.updateBudget(budget);
+
+      // Nominal, kategori, atau bulan berubah berarti kondisi baru: catatan
+      // notifikasi lama dihapus supaya anggaran dinilai ulang.
+      if (previous != null &&
+          (previous.amount != budget.amount ||
+              previous.categoryId != budget.categoryId ||
+              previous.month != budget.month)) {
+        await BudgetAlertService.instance.clearLog(
+          userId: budget.userId,
+          budgetId: previous.id!,
+        );
+      }
 
       await loadBudgets(
         budget.userId,
         budget.month,
+      );
+
+      await BudgetAlertService.instance.evaluate(
+        userId: budget.userId,
+        categoryId: budget.categoryId,
+        month: budget.month,
       );
     } catch (e) {
       _errorMessage = 'Gagal mengubah anggaran: $e';
@@ -79,6 +111,11 @@ class BudgetProvider extends ChangeNotifier {
       await _service.deleteBudget(
         budgetId: budgetId,
         userId: userId,
+      );
+
+      await BudgetAlertService.instance.clearLog(
+        userId: userId,
+        budgetId: budgetId,
       );
 
       if (_selectedMonth != null) {

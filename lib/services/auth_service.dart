@@ -1,5 +1,6 @@
 import 'package:bcrypt/bcrypt.dart';
 import 'package:uuid/uuid.dart';
+import 'package:flutter/foundation.dart';
 
 import 'database_helper.dart';
 
@@ -23,9 +24,8 @@ class AuthService {
       throw Exception('Nama tidak boleh kosong.');
     }
 
-    if (!RegExp(
-      r'^[\w\.-]+@[\w\.-]+\.\w+$',
-    ).hasMatch(cleanEmail)) {
+    if (!RegExp(r'^[\w\.-]+@[\w\.-]+\.\w+$')
+        .hasMatch(cleanEmail)) {
       throw Exception('Format email tidak valid.');
     }
 
@@ -82,6 +82,13 @@ class AuthService {
       });
     });
 
+    debugPrint('========== REGISTER DIAGNOSTIC ==========');
+    debugPrint('Registrasi berhasil disimpan.');
+    debugPrint('Email tersimpan: ${cleanEmail.isNotEmpty}');
+    debugPrint('Password hash dibuat: ${passwordHash.isNotEmpty}');
+    debugPrint('PIN hash dibuat: ${pinHash.isNotEmpty}');
+    debugPrint('=========================================');
+
     return userId;
   }
 
@@ -101,17 +108,44 @@ class AuthService {
       limit: 1,
     );
 
+    debugPrint('========== LOGIN DIAGNOSTIC ==========');
+    debugPrint('Email ditemukan: ${result.isNotEmpty}');
+
     if (result.isEmpty) {
+      debugPrint('Penyebab: akun tidak ditemukan.');
+      debugPrint('======================================');
       throw Exception('Email atau password salah.');
     }
 
     final user = result.first;
-    final storedHash = user['password_hash'] as String;
+    final storedHash = user['password_hash'] as String?;
 
-    final isPasswordValid = BCrypt.checkpw(
-      password,
-      storedHash,
+    debugPrint(
+      'Password hash tersedia: ${storedHash != null && storedHash.isNotEmpty}',
     );
+
+    if (storedHash == null || storedHash.isEmpty) {
+      debugPrint('Penyebab: password hash kosong.');
+      debugPrint('======================================');
+      throw Exception('Data password akun tidak ditemukan.');
+    }
+
+    final bool isPasswordValid;
+
+    try {
+      isPasswordValid = BCrypt.checkpw(
+        password,
+        storedHash,
+      );
+    } catch (e) {
+      debugPrint('Penyebab: pemeriksaan BCrypt gagal.');
+      debugPrint('Jenis error: ${e.runtimeType}');
+      debugPrint('======================================');
+      throw Exception('Data password tidak dapat diverifikasi.');
+    }
+
+    debugPrint('Password cocok: $isPasswordValid');
+    debugPrint('======================================');
 
     if (!isPasswordValid) {
       throw Exception('Email atau password salah.');
@@ -120,6 +154,8 @@ class AuthService {
     final userId = user['id'] as String;
 
     await _databaseHelper.saveSession(userId);
+
+    debugPrint('Login berhasil dan session tersimpan.');
 
     return userId;
   }
@@ -144,21 +180,44 @@ class AuthService {
       limit: 1,
     );
 
+    debugPrint('========== PIN DIAGNOSTIC ==========');
+    debugPrint('Email ditemukan: ${result.isNotEmpty}');
+
     if (result.isEmpty) {
+      debugPrint('Penyebab: akun tidak ditemukan.');
+      debugPrint('===================================');
       throw Exception('Email atau PIN pemulihan salah.');
     }
 
     final user = result.first;
     final storedPinHash = user['recovery_pin_hash'] as String?;
 
+    debugPrint(
+      'PIN hash tersedia: ${storedPinHash != null && storedPinHash.isNotEmpty}',
+    );
+
     if (storedPinHash == null || storedPinHash.isEmpty) {
+      debugPrint('Penyebab: PIN hash kosong.');
+      debugPrint('===================================');
       throw Exception('Akun ini belum memiliki PIN pemulihan.');
     }
 
-    final isPinValid = BCrypt.checkpw(
-      recoveryPin,
-      storedPinHash,
-    );
+    final bool isPinValid;
+
+    try {
+      isPinValid = BCrypt.checkpw(
+        recoveryPin,
+        storedPinHash,
+      );
+    } catch (e) {
+      debugPrint('Penyebab: pemeriksaan PIN BCrypt gagal.');
+      debugPrint('Jenis error: ${e.runtimeType}');
+      debugPrint('===================================');
+      throw Exception('Data PIN tidak dapat diverifikasi.');
+    }
+
+    debugPrint('PIN cocok: $isPinValid');
+    debugPrint('===================================');
 
     if (!isPinValid) {
       throw Exception('Email atau PIN pemulihan salah.');
@@ -177,7 +236,6 @@ class AuthService {
       throw Exception('Password baru minimal 8 karakter.');
     }
 
-    // Verifikasi ulang agar fungsi reset tidak bisa dilewati.
     await verifyRecoveryPin(
       email: email,
       recoveryPin: recoveryPin,
@@ -193,7 +251,7 @@ class AuthService {
       newSalt,
     );
 
-    await db.update(
+    final updated = await db.update(
       'users',
       {
         'password_hash': newHash,
@@ -202,6 +260,12 @@ class AuthService {
       where: 'email = ?',
       whereArgs: [cleanEmail],
     );
+
+    if (updated == 0) {
+      throw Exception('Password gagal diperbarui.');
+    }
+
+    debugPrint('Password berhasil diperbarui.');
   }
 
   // Mengambil akun yang sedang login.

@@ -204,6 +204,29 @@ class TransactionService {
     return (result.first['total'] as num).toInt();
   }
 
+  // Mengambil kumpulan tanggal (yyyy-MM-dd) yang sudah memiliki pengeluaran
+  // pada rentang [fromDate, toDate]. Dipakai untuk pengingat harian.
+  Future<Set<String>> getExpenseDates({
+    required String userId,
+    required String fromDate,
+    required String toDate,
+  }) async {
+    final db = await _databaseHelper.database;
+
+    final result = await db.rawQuery(
+      '''
+      SELECT DISTINCT substr(transaction_date, 1, 10) AS day
+      FROM transactions
+      WHERE user_id = ?
+        AND type = 'expense'
+        AND substr(transaction_date, 1, 10) BETWEEN ? AND ?
+      ''',
+      [userId, fromDate, toDate],
+    );
+
+    return result.map((row) => row['day'] as String).toSet();
+  }
+
   // Menghitung jumlah seluruh transaksi pengguna.
   Future<int> getTransactionCount(String userId) async {
     final db = await _databaseHelper.database;

@@ -19,6 +19,7 @@ class BudgetService {
         'amount': budget.amount,
         'month': budget.month,
         'created_at': DateTime.now().toIso8601String(),
+        'note': budget.note,
       },
     );
   }
@@ -99,6 +100,7 @@ class BudgetService {
         'category_name': budget.categoryName,
         'amount': budget.amount,
         'month': budget.month,
+        'note': budget.note,
       },
       where: 'id = ? AND user_id = ?',
       whereArgs: [budget.id, budget.userId],

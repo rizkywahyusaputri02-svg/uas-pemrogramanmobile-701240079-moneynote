@@ -1,3 +1,4 @@
+
 class Budget {
   final int? id;
   final String userId;
@@ -6,6 +7,7 @@ class Budget {
   final int amount;
   final String month;
   final String createdAt;
+  final String note;
 
   const Budget({
     this.id,
@@ -15,6 +17,7 @@ class Budget {
     required this.amount,
     required this.month,
     required this.createdAt,
+    this.note = '',
   });
 
   // Mengubah data SQLite menjadi objek Budget.
@@ -27,6 +30,7 @@ class Budget {
       amount: map['amount'] as int,
       month: map['month'] as String,
       createdAt: map['created_at'] as String,
+      note: map['note'] as String? ?? '',
     );
   }
 
@@ -40,6 +44,7 @@ class Budget {
       'amount': amount,
       'month': month,
       'created_at': createdAt,
+      'note': note,
     };
   }
 
@@ -49,6 +54,7 @@ class Budget {
     String? categoryName,
     int? amount,
     String? month,
+    String? note,
   }) {
     return Budget(
       id: id,
@@ -58,6 +64,7 @@ class Budget {
       amount: amount ?? this.amount,
       month: month ?? this.month,
       createdAt: createdAt,
+      note: note ?? this.note,
     );
   }
 }

@@ -30,6 +30,24 @@ class ProfileProvider extends ChangeNotifier {
     }
   }
 
+  Future<void> updateDisplayName({
+    required String userId,
+    required String displayName,
+  }) async {
+    try {
+      await _profileService.updateDisplayName(
+        userId: userId,
+        displayName: displayName,
+      );
+
+      await loadProfile(userId);
+    } catch (e) {
+      _errorMessage = 'Gagal memperbarui nama: $e';
+      notifyListeners();
+      rethrow;
+    }
+  }
+
   Future<void> updateAvatar({
     required String userId,
     required String avatarKey,

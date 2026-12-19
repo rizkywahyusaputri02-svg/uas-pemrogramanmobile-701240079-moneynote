@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../providers/auth_provider.dart';
+import '../../widgets/notification_host.dart';
 import '../home/home_screen.dart';
 import 'login_screen.dart';
 
@@ -28,7 +29,8 @@ class _AuthGateState extends State<AuthGate> {
   Widget build(BuildContext context) {
     final authProvider = context.watch<AuthProvider>();
 
-    if (authProvider.isLoading) {
+    // Loading hanya untuk pemeriksaan sesi pertama kali.
+    if (!authProvider.hasCheckedAuth) {
       return const Scaffold(
         body: Center(
           child: CircularProgressIndicator(),
@@ -37,7 +39,9 @@ class _AuthGateState extends State<AuthGate> {
     }
 
     if (authProvider.isAuthenticated) {
-      return const HomeScreen();
+      return const NotificationHost(
+        child: HomeScreen(),
+      );
     }
 
     return const LoginScreen();

@@ -21,7 +21,7 @@ class DatabaseHelper {
 
     return openDatabase(
       path,
-      version: 4,
+      version: 7,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -98,11 +98,13 @@ class DatabaseHelper {
         amount INTEGER NOT NULL,
         month TEXT NOT NULL,
         created_at TEXT NOT NULL,
+        note TEXT NOT NULL DEFAULT '',
         UNIQUE(user_id, category_id, month)
       )
     ''');
 
     await _createIndexes(db);
+    await _ensureNotificationTables(db);
   }
 
   Future<void> _onUpgrade(
@@ -149,7 +151,91 @@ class DatabaseHelper {
       ''');
     }
 
+    if (oldVersion < 5) {
+      await db.execute('''
+        ALTER TABLE budgets
+        ADD COLUMN note TEXT NOT NULL DEFAULT ''
+      ''');
+    }
+
+    // Versi 6 dan 7: tabel notifikasi. Dibuat dengan IF NOT EXISTS dan kolom
+    // yang kurang ditambahkan satu per satu, sehingga data dan pengaturan
+    // yang sudah tersimpan tidak pernah dihapus atau ditimpa.
+    if (oldVersion < 7) {
+      await _ensureNotificationTables(db);
+    }
+
     await _createIndexes(db);
+  }
+
+  Future<void> _ensureNotificationTables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS notification_settings (
+        user_id TEXT PRIMARY KEY,
+        daily_enabled INTEGER NOT NULL DEFAULT 0,
+        daily_hour INTEGER NOT NULL DEFAULT 20,
+        daily_minute INTEGER NOT NULL DEFAULT 0,
+        transaction_enabled INTEGER NOT NULL DEFAULT 0,
+        transaction_hour INTEGER NOT NULL DEFAULT 12,
+        transaction_minute INTEGER NOT NULL DEFAULT 0,
+        budget_80_enabled INTEGER NOT NULL DEFAULT 1,
+        budget_100_enabled INTEGER NOT NULL DEFAULT 1,
+        daily_last_fired TEXT,
+        transaction_last_fired TEXT,
+        updated_at TEXT NOT NULL DEFAULT ''
+      )
+    ''');
+
+    // Jika tabel sudah ada dari versi sebelumnya, lengkapi kolom yang kurang.
+    await _addMissingColumns(db, 'notification_settings', {
+      'daily_enabled': 'INTEGER NOT NULL DEFAULT 0',
+      'daily_hour': 'INTEGER NOT NULL DEFAULT 20',
+      'daily_minute': 'INTEGER NOT NULL DEFAULT 0',
+      'transaction_enabled': 'INTEGER NOT NULL DEFAULT 0',
+      'transaction_hour': 'INTEGER NOT NULL DEFAULT 12',
+      'transaction_minute': 'INTEGER NOT NULL DEFAULT 0',
+      'budget_80_enabled': 'INTEGER NOT NULL DEFAULT 1',
+      'budget_100_enabled': 'INTEGER NOT NULL DEFAULT 1',
+      'daily_last_fired': 'TEXT',
+      'transaction_last_fired': 'TEXT',
+      'updated_at': "TEXT NOT NULL DEFAULT ''",
+    });
+
+    // Catatan notifikasi anggaran: satu baris per anggaran dan tingkat
+    // (80 atau 100). Dipakai agar notifikasi tidak muncul berulang kali.
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS budget_notification_log (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id TEXT NOT NULL,
+        budget_id INTEGER NOT NULL,
+        month TEXT NOT NULL DEFAULT '',
+        level INTEGER NOT NULL,
+        created_at TEXT NOT NULL DEFAULT '',
+        UNIQUE(user_id, budget_id, level)
+      )
+    ''');
+
+    await _addMissingColumns(db, 'budget_notification_log', {
+      'month': "TEXT NOT NULL DEFAULT ''",
+      'created_at': "TEXT NOT NULL DEFAULT ''",
+    });
+  }
+
+  Future<void> _addMissingColumns(
+    Database db,
+    String table,
+    Map<String, String> columns,
+  ) async {
+    final info = await db.rawQuery('PRAGMA table_info($table)');
+    final existing = info.map((row) => row['name'] as String).toSet();
+
+    for (final entry in columns.entries) {
+      if (!existing.contains(entry.key)) {
+        await db.execute(
+          'ALTER TABLE $table ADD COLUMN ${entry.key} ${entry.value}',
+        );
+      }
+    }
   }
 
   Future<void> _createIndexes(Database db) async {
@@ -188,6 +274,31 @@ class DatabaseHelper {
 
     if (result.isEmpty) return null;
     return result.first;
+  }
+
+  Future<void> saveDisplayName(
+    String userId,
+    String displayName,
+  ) async {
+    final db = await database;
+    final existingProfile = await getUserProfile(userId);
+
+    if (existingProfile == null) {
+      await db.insert('user_profiles', {
+        'user_id': userId,
+        'display_name': displayName,
+        'avatar_key': 'cat',
+        'opening_balance': 0,
+        'created_at': DateTime.now().toIso8601String(),
+      });
+    } else {
+      await db.update(
+        'user_profiles',
+        {'display_name': displayName},
+        where: 'user_id = ?',
+        whereArgs: [userId],
+      );
+    }
   }
 
   Future<void> saveUserAvatar(

@@ -1,3 +1,4 @@
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -18,8 +19,27 @@ class _TransactionScreenState extends State<TransactionScreen> {
   final Color darkBlue = const Color(0xFF17264A);
   final Color muted = const Color(0xFF8995AE);
 
+  static const List<String> monthNames = [
+    'Semua Bulan',
+    'Januari',
+    'Februari',
+    'Maret',
+    'April',
+    'Mei',
+    'Juni',
+    'Juli',
+    'Agustus',
+    'September',
+    'Oktober',
+    'November',
+    'Desember',
+  ];
+
   String filterType = 'all';
   String keyword = '';
+
+  int selectedMonth = DateTime.now().month;
+  int selectedYear = DateTime.now().year;
 
   @override
   void initState() {
@@ -61,22 +81,63 @@ class _TransactionScreenState extends State<TransactionScreen> {
         '${parsed.year}';
   }
 
+  DateTime? parseTransactionDate(String date) {
+    return DateTime.tryParse(date);
+  }
+
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<TransactionProvider>();
     final userId = context.watch<AuthProvider>().userId;
 
-    final transactions = provider.transactions.where((item) {
+    // Filter transaksi berdasarkan bulan dan tahun.
+    final periodTransactions = provider.transactions.where((item) {
+      final date = parseTransactionDate(item.transactionDate);
+      if (date == null) return false;
+
+      return date.year == selectedYear &&
+          date.month == selectedMonth;
+    }).toList();
+
+    // Ringkasan mengikuti periode yang dipilih.
+    final periodIncome = periodTransactions
+        .where((item) => item.type == 'income')
+        .fold<double>(0, (total, item) => total + item.amount);
+
+    final periodExpense = periodTransactions
+        .where((item) => item.type == 'expense')
+        .fold<double>(0, (total, item) => total + item.amount);
+
+    // Pencarian dan filter jenis transaksi.
+    final transactions = periodTransactions.where((item) {
       final matchesType =
           filterType == 'all' || item.type == filterType;
 
       final search = keyword.toLowerCase();
+
       final matchesKeyword =
           item.categoryName.toLowerCase().contains(search) ||
           (item.note ?? '').toLowerCase().contains(search);
 
       return matchesType && matchesKeyword;
     }).toList();
+
+    // Urutkan transaksi terbaru di atas.
+    transactions.sort((a, b) {
+      final dateA = parseTransactionDate(a.transactionDate);
+      final dateB = parseTransactionDate(b.transactionDate);
+
+      if (dateA == null || dateB == null) return 0;
+      return dateB.compareTo(dateA);
+    });
+
+    final years = <int>{
+      DateTime.now().year,
+      ...provider.transactions.map((item) {
+        return parseTransactionDate(item.transactionDate)?.year;
+      }).whereType<int>(),
+    }.toList()
+      ..sort((a, b) => b.compareTo(a));
 
     return Scaffold(
       backgroundColor: const Color(0xFFF2F6FF),
@@ -114,11 +175,16 @@ class _TransactionScreenState extends State<TransactionScreen> {
                 padding: const EdgeInsets.fromLTRB(20, 16, 20, 110),
                 children: [
                   _buildHeader(),
+
                   const SizedBox(height: 22),
 
+                  _buildPeriodFilter(years),
+
+                  const SizedBox(height: 18),
+
                   _buildSummary(
-                    provider.totalIncome,
-                    provider.totalExpense,
+                    periodIncome,
+                    periodExpense,
                   ),
 
                   const SizedBox(height: 25),
@@ -179,7 +245,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
                     _emptyMessage(
                       keyword.isNotEmpty
                           ? 'Transaksi tidak ditemukan. Coba kata kunci lain.'
-                          : 'Belum ada transaksi. Yuk, catat transaksi pertamamu!',
+                          : 'Belum ada transaksi pada periode ini.',
                     )
                   else
                     ...transactions.map(_transactionCard),
@@ -218,27 +284,161 @@ class _TransactionScreenState extends State<TransactionScreen> {
             ],
           ),
         ),
-        Container(
-          width: 58,
-          height: 58,
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(20),
-            boxShadow: [
-              BoxShadow(
-                color: blue.withValues(alpha: 0.10),
-                blurRadius: 15,
-                offset: const Offset(0, 5),
+        const SizedBox(
+        width: 58,
+        height: 58,
+      ),
+      ],
+    );
+  }
+
+  Widget _buildPeriodFilter(List<int> years) {
+    return Container(
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF8095C5).withValues(alpha: 0.08),
+            blurRadius: 15,
+            offset: const Offset(0, 5),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.calendar_month_rounded,
+                color: blue,
+                size: 19,
+              ),
+              const SizedBox(width: 8),
+              Text(
+                'Pilih Periode Transaksi',
+                style: TextStyle(
+                  color: darkBlue,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
             ],
           ),
-          alignment: Alignment.center,
-          child: const Text(
-            '🐱',
-            style: TextStyle(fontSize: 32),
+          const SizedBox(height: 13),
+          Row(
+            children: [
+              Expanded(
+                flex: 3,
+                child: DropdownButtonFormField<int>(
+                  initialValue: selectedMonth,
+                  isExpanded: true,
+                  decoration: InputDecoration(
+                    labelText: 'Bulan',
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 11,
+                      vertical: 10,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: const BorderSide(
+                        color: Color(0xFFE5EAF5),
+                      ),
+                    ),
+                  ),
+                  items: List.generate(12, (index) {
+                    final month = index + 1;
+
+                    return DropdownMenuItem<int>(
+                      value: month,
+                      child: Text(
+                        monthNames[month],
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                    );
+                  }),
+                  onChanged: (value) {
+                    if (value == null) return;
+
+                    setState(() {
+                      selectedMonth = value;
+                    });
+                  },
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                flex: 2,
+                child: DropdownButtonFormField<int>(
+                  initialValue: selectedYear,
+                  isExpanded: true,
+                  decoration: InputDecoration(
+                    labelText: 'Tahun',
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 11,
+                      vertical: 10,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: const BorderSide(
+                        color: Color(0xFFE5EAF5),
+                      ),
+                    ),
+                  ),
+                  items: years.map((year) {
+                    return DropdownMenuItem<int>(
+                      value: year,
+                      child: Text(
+                        year.toString(),
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                    );
+                  }).toList(),
+                  onChanged: (value) {
+                    if (value == null) return;
+
+                    setState(() {
+                      selectedYear = value;
+                    });
+                  },
+                ),
+              ),
+            ],
           ),
-        ),
-      ],
+          const SizedBox(height: 10),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: () {
+                setState(() {
+                  selectedMonth = DateTime.now().month;
+                  selectedYear = DateTime.now().year;
+                  filterType = 'all';
+                  keyword = '';
+                });
+              },
+              icon: const Icon(Icons.refresh_rounded, size: 16),
+              label: const Text('Kembali ke bulan ini'),
+              style: TextButton.styleFrom(
+                foregroundColor: blue,
+                textStyle: const TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
