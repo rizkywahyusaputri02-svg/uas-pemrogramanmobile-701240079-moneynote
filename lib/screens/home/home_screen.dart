@@ -1,3 +1,4 @@
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -6,9 +7,16 @@ import 'package:moneynote/providers/category_provider.dart';
 import 'package:moneynote/providers/transaction_provider.dart';
 import 'package:moneynote/providers/budget_provider.dart';
 import 'package:moneynote/providers/profile_provider.dart';
+import 'package:moneynote/services/notification_service.dart';
 
 import '../transactions/transaction_screen.dart';
 import '../statistics/statistics_screen.dart';
+import '../budget/budget_screen.dart';
+import '../profile/profile_screen.dart';
+import '../profile/notification_settings_screen.dart';
+import '../categories/category_management_screen.dart';
+import '../history/monthly_history_screen.dart';
+import '../../widgets/user_avatar.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -20,25 +28,34 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   int selectedIndex = 0;
 
+  late DateTime selectedMonth;
+
   final Color blue = const Color(0xFF3979F6);
   final Color darkBlue = const Color(0xFF17264A);
   final Color background = const Color(0xFFF3F6FF);
   final Color muted = const Color(0xFF8995AE);
 
+  static const List<String> monthNames = [
+    'Januari',
+    'Februari',
+    'Maret',
+    'April',
+    'Mei',
+    'Juni',
+    'Juli',
+    'Agustus',
+    'September',
+    'Oktober',
+    'November',
+    'Desember',
+  ];
+
   String get monthKey {
-    final now = DateTime.now();
-    return '${now.year}-${now.month.toString().padLeft(2, '0')}';
+    return '${selectedMonth.year}-${selectedMonth.month.toString().padLeft(2, '0')}';
   }
 
   String get currentMonth {
-    const months = [
-      'Januari', 'Februari', 'Maret', 'April',
-      'Mei', 'Juni', 'Juli', 'Agustus',
-      'September', 'Oktober', 'November', 'Desember',
-    ];
-
-    final now = DateTime.now();
-    return '${months[now.month - 1]} ${now.year}';
+    return '${monthNames[selectedMonth.month - 1]} ${selectedMonth.year}';
   }
 
   String rupiah(int value) {
@@ -62,6 +79,10 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
 
+    // Periode awal selalu mengikuti bulan dan tahun sekarang.
+    final now = DateTime.now();
+    selectedMonth = DateTime(now.year, now.month);
+
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
 
@@ -78,7 +99,201 @@ class _HomeScreenState extends State<HomeScreen> {
         transactions.loadTransactions(userId, month: monthKey),
         budgets.loadBudgets(userId, monthKey),
       ]);
+
+      await NotificationService.instance.start(userId);
     });
+  }
+
+  // PEMILIHAN BULAN DAN TAHUN BERANDA
+
+  Future<void> _selectMonth() async {
+    final now = DateTime.now();
+
+    int temporaryMonth = selectedMonth.month;
+    int temporaryYear = selectedMonth.year;
+
+    final selected = await showDialog<DateTime>(
+      context: context,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            final years = List<int>.generate(
+              21,
+              (index) => now.year + index,
+            );
+
+            return AlertDialog(
+              backgroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(24),
+              ),
+              title: const Text(
+                'Pilih Periode',
+                style: TextStyle(
+                  color: Color(0xFF17264A),
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Pilih bulan dan tahun yang ingin ditampilkan.',
+                    style: TextStyle(
+                      color: Color(0xFF8995AE),
+                      fontSize: 13,
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  const Text(
+                    'Bulan',
+                    style: TextStyle(
+                      color: Color(0xFF17264A),
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 7),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF3F6FF),
+                      borderRadius: BorderRadius.circular(13),
+                    ),
+                    child: DropdownButtonHideUnderline(
+                      child: DropdownButton<int>(
+                        value: temporaryMonth,
+                        isExpanded: true,
+                        borderRadius: BorderRadius.circular(13),
+                        items: List.generate(
+                          monthNames.length,
+                          (index) => DropdownMenuItem<int>(
+                            value: index + 1,
+                            child: Text(monthNames[index]),
+                          ),
+                        ),
+                        onChanged: (value) {
+                          if (value == null) return;
+
+                          setDialogState(() {
+                            temporaryMonth = value;
+                          });
+                        },
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'Tahun',
+                    style: TextStyle(
+                      color: Color(0xFF17264A),
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 7),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF3F6FF),
+                      borderRadius: BorderRadius.circular(13),
+                    ),
+                    child: DropdownButtonHideUnderline(
+                      child: DropdownButton<int>(
+                        value: temporaryYear,
+                        isExpanded: true,
+                        borderRadius: BorderRadius.circular(13),
+                        items: years.map((year) {
+                          return DropdownMenuItem<int>(
+                            value: year,
+                            child: Text(year.toString()),
+                          );
+                        }).toList(),
+                        onChanged: (value) {
+                          if (value == null) return;
+
+                          setDialogState(() {
+                            temporaryYear = value;
+                          });
+                        },
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () {
+                    Navigator.pop(dialogContext);
+                  },
+                  child: const Text(
+                    'Batal',
+                    style: TextStyle(
+                      color: Color(0xFF8995AE),
+                    ),
+                  ),
+                ),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF3979F6),
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  onPressed: () {
+                    Navigator.pop(
+                      dialogContext,
+                      DateTime(temporaryYear, temporaryMonth),
+                    );
+                  },
+                  child: const Text('Terapkan'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    if (selected == null || !mounted) return;
+
+    if (selected.year == selectedMonth.year &&
+        selected.month == selectedMonth.month) {
+      return;
+    }
+
+    setState(() {
+      selectedMonth = DateTime(selected.year, selected.month);
+    });
+
+    final userId = context.read<AuthProvider>().userId;
+    if (userId == null) return;
+
+    final transactions = context.read<TransactionProvider>();
+    final budgets = context.read<BudgetProvider>();
+
+    try {
+      await Future.wait([
+        transactions.loadTransactions(userId, month: monthKey),
+        budgets.loadBudgets(userId, monthKey),
+      ]);
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Gagal memuat data periode: $e'),
+        ),
+      );
+    }
+  }
+
+  Future<void> _openCategories() async {
+    final userId = context.read<AuthProvider>().userId;
+    if (userId == null) return;
+
+    setState(() => selectedIndex = 5);
+    await context.read<CategoryProvider>().loadCategories(userId);
   }
 
   Future<void> _openTransactions() async {
@@ -98,8 +313,6 @@ class _HomeScreenState extends State<HomeScreen> {
 
     await transactionProvider.loadTransactions(userId);
   }
-
-  // DIALOG SALDO AWAL - SUDAH DIPERBAIKI
 
   Future<void> _showOpeningBalanceDialog() async {
     final userId = context.read<AuthProvider>().userId;
@@ -142,51 +355,80 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  void _navigateFromProfile(int index) {
+    if (index == 5) {
+      _openCategories();
+    } else {
+      setState(() => selectedIndex = index);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
     final screenWidth = MediaQuery.of(context).size.width;
     final isDesktop = screenWidth >= 900;
 
-    return Scaffold(
-      backgroundColor: background,
-      body: LayoutBuilder(
-        builder: (context, constraints) {
-          return Stack(
-            children: [
-              Positioned.fill(
-                child: _buildBackground(
-                  constraints.maxWidth,
-                  constraints.maxHeight,
-                ),
-              ),
-              Row(
-                children: [
-                  if (isDesktop) _buildSidebar(),
-                  Expanded(
-                    child: SafeArea(
-                      top: true,
-                      bottom: false,
-                      child: selectedIndex == 1
-                          ? const TransactionScreen()
-                          : selectedIndex == 2
-                              ? const StatisticsScreen()
-                              : selectedIndex == 0
-                                  ? _buildDashboard(
-                                      isDesktop,
-                                      auth.userName ?? 'Pengguna',
-                                    )
-                                  : _buildComingSoon(),
-                    ),
+    return Material(
+      color: background,
+      child: Scaffold(
+        backgroundColor: background,
+        body: LayoutBuilder(
+          builder: (context, constraints) {
+            return Stack(
+              children: [
+                Positioned.fill(
+                  child: _buildBackground(
+                    constraints.maxWidth,
+                    constraints.maxHeight,
                   ),
-                ],
-              ),
-            ],
-          );
-        },
+                ),
+                Row(
+                  children: [
+                    if (isDesktop) _buildSidebar(),
+                    Expanded(
+                      child: SafeArea(
+                        top: true,
+                        bottom: false,
+                        child: selectedIndex == 1
+                            ? const TransactionScreen()
+                            : selectedIndex == 2
+                                ? const StatisticsScreen()
+                                : selectedIndex == 3
+                                    ? const BudgetScreen()
+                                    : selectedIndex == 4
+                                        ? ProfileScreen(
+                                            onNavigate:
+                                                _navigateFromProfile,
+                                          )
+                                        : selectedIndex == 5
+                                            ? const CategoryManagementScreen()
+                                            : selectedIndex == 6
+                                                ? const MonthlyHistoryScreen(
+                                                    showBudgets: false,
+                                                  )
+                                                : selectedIndex == 7
+                                                    ? const MonthlyHistoryScreen(
+                                                        showBudgets: true,
+                                                      )
+                                                    : selectedIndex == 8
+                                                        ? const NotificationSettingsScreen()
+                                                        : _buildDashboard(
+                                                            isDesktop,
+                                                            auth.userName ??
+                                                                'Pengguna',
+                                                          ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            );
+          },
+        ),
+        bottomNavigationBar:
+            isDesktop ? null : _buildMobileNavigation(),
       ),
-      bottomNavigationBar:
-          isDesktop ? null : _buildMobileNavigation(),
     );
   }
 
@@ -279,30 +521,49 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _buildHeader(isDesktop, userName),
-              const SizedBox(height: 28),
-              Row(
-                children: [
-                  Icon(
-                    Icons.calendar_month_rounded,
-                    color: blue,
-                    size: 21,
-                  ),
-                  const SizedBox(width: 10),
-                  Text(
-                    currentMonth,
-                    style: TextStyle(
-                      color: darkBlue,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 15,
-                    ),
-                  ),
-                  Icon(
-                    Icons.keyboard_arrow_down_rounded,
-                    color: muted,
-                  ),
-                ],
+              _buildHeader(
+                isDesktop,
+                (profile.profile?.displayName?.trim().isNotEmpty ?? false)
+                    ? profile.profile!.displayName!.trim()
+                    : userName,
               ),
+              const SizedBox(height: 28),
+
+              // BULAN DAN TAHUN YANG BISA DIPILIH
+              InkWell(
+                onTap: _selectMonth,
+                borderRadius: BorderRadius.circular(12),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 8,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.calendar_month_rounded,
+                        color: blue,
+                        size: 21,
+                      ),
+                      const SizedBox(width: 10),
+                      Text(
+                        currentMonth,
+                        style: TextStyle(
+                          color: darkBlue,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 15,
+                        ),
+                      ),
+                      Icon(
+                        Icons.keyboard_arrow_down_rounded,
+                        color: muted,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
               const SizedBox(height: 20),
               _buildBalanceCard(
                 isDesktop,
@@ -344,18 +605,10 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _buildHeader(bool isDesktop, String userName) {
     return Row(
       children: [
-        Container(
-          width: 54,
-          height: 54,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: const Color(0xFFE2ECFF),
-            borderRadius: BorderRadius.circular(19),
-          ),
-          child: const Text(
-            '🐱',
-            style: TextStyle(fontSize: 29),
-          ),
+        const UserAvatar(
+          size: 54,
+          fontSize: 29,
+          radius: 19,
         ),
         const SizedBox(width: 14),
         Expanded(
@@ -363,7 +616,7 @@ class _HomeScreenState extends State<HomeScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Selamat datang kembali!',
+                'Selamat datang',
                 style: TextStyle(color: muted, fontSize: 12),
               ),
               const SizedBox(height: 3),
@@ -486,10 +739,7 @@ class _HomeScreenState extends State<HomeScreen> {
               const SizedBox(height: 13),
               OutlinedButton.icon(
                 onPressed: _showOpeningBalanceDialog,
-                icon: const Icon(
-                  Icons.edit_rounded,
-                  size: 15,
-                ),
+                icon: const Icon(Icons.edit_rounded, size: 15),
                 label: const Text('Atur Saldo Awal'),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: Colors.white,
@@ -551,11 +801,7 @@ class _HomeScreenState extends State<HomeScreen> {
             color: Colors.white.withValues(alpha: 0.20),
             shape: BoxShape.circle,
           ),
-          child: Icon(
-            icon,
-            color: Colors.white,
-            size: 19,
-          ),
+          child: Icon(icon, color: Colors.white, size: 19),
         ),
         const SizedBox(width: 9),
         Expanded(
@@ -668,20 +914,14 @@ class _HomeScreenState extends State<HomeScreen> {
           if (budgetProvider.isLoading)
             Text(
               'Memuat anggaran...',
-              style: TextStyle(
-                color: muted,
-                fontSize: 11,
-              ),
+              style: TextStyle(color: muted, fontSize: 11),
             )
           else if (budgets.isEmpty)
             Align(
               alignment: Alignment.centerLeft,
               child: Text(
                 'Belum ada anggaran bulan ini.',
-                style: TextStyle(
-                  color: muted,
-                  fontSize: 11,
-                ),
+                style: TextStyle(color: muted, fontSize: 11),
               ),
             )
           else
@@ -691,20 +931,14 @@ class _HomeScreenState extends State<HomeScreen> {
                 Flexible(
                   child: Text(
                     'Terpakai ${rupiah(totalSpent.toInt())}',
-                    style: TextStyle(
-                      color: muted,
-                      fontSize: 11,
-                    ),
+                    style: TextStyle(color: muted, fontSize: 11),
                   ),
                 ),
                 Flexible(
                   child: Text(
                     'Target ${rupiah(totalBudget.toInt())}',
                     textAlign: TextAlign.end,
-                    style: TextStyle(
-                      color: muted,
-                      fontSize: 11,
-                    ),
+                    style: TextStyle(color: muted, fontSize: 11),
                   ),
                 ),
               ],
@@ -770,11 +1004,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 color: bg,
                 borderRadius: BorderRadius.circular(18),
               ),
-              child: Icon(
-                icon,
-                color: color,
-                size: 27,
-              ),
+              child: Icon(icon, color: color, size: 27),
             ),
             const SizedBox(height: 8),
             Text(
@@ -812,10 +1042,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             TextButton(
               onPressed: _openTransactions,
-              child: Text(
-                'Lihat semua',
-                style: TextStyle(color: blue),
-              ),
+              child: Text('Lihat semua', style: TextStyle(color: blue)),
             ),
           ],
         ),
@@ -827,9 +1054,7 @@ class _HomeScreenState extends State<HomeScreen> {
           child: provider.isLoading
               ? const Padding(
                   padding: EdgeInsets.all(20),
-                  child: Center(
-                    child: CircularProgressIndicator(),
-                  ),
+                  child: Center(child: CircularProgressIndicator()),
                 )
               : items.isEmpty
                   ? Padding(
@@ -846,9 +1071,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         final isIncome = item.type == 'income';
 
                         return Padding(
-                          padding: const EdgeInsets.symmetric(
-                            vertical: 10,
-                          ),
+                          padding: const EdgeInsets.symmetric(vertical: 10),
                           child: Row(
                             children: [
                               _smallIcon(
@@ -865,8 +1088,7 @@ class _HomeScreenState extends State<HomeScreen> {
                               const SizedBox(width: 12),
                               Expanded(
                                 child: Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.start,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
                                       item.note?.isNotEmpty == true
@@ -916,18 +1138,12 @@ class _HomeScreenState extends State<HomeScreen> {
       padding: const EdgeInsets.all(22),
       child: Row(
         children: [
-          const Text(
-            '🐱',
-            style: TextStyle(fontSize: 38),
-          ),
+          const Text('🐱', style: TextStyle(fontSize: 38)),
           const SizedBox(width: 14),
           Expanded(
             child: Text(
               'Catat setiap pemasukan dan pengeluaran agar keuanganmu lebih teratur.',
-              style: TextStyle(
-                color: darkBlue,
-                height: 1.5,
-              ),
+              style: TextStyle(color: darkBlue, height: 1.5),
             ),
           ),
         ],
@@ -949,11 +1165,7 @@ class _HomeScreenState extends State<HomeScreen> {
         color: bg,
         borderRadius: BorderRadius.circular(16),
       ),
-      child: Icon(
-        icon,
-        color: iconColor,
-        size: 23,
-      ),
+      child: Icon(icon, color: iconColor, size: 23),
     );
   }
 
@@ -1020,10 +1232,7 @@ class _HomeScreenState extends State<HomeScreen> {
             padding: const EdgeInsets.all(15),
             child: Text(
               '🐱 Catat keuanganmu, wujudkan tujuanmu!',
-              style: TextStyle(
-                color: darkBlue,
-                height: 1.5,
-              ),
+              style: TextStyle(color: darkBlue, height: 1.5),
             ),
           ),
         ],
@@ -1036,7 +1245,12 @@ class _HomeScreenState extends State<HomeScreen> {
     String title,
     int index,
   ) {
-    final active = selectedIndex == index;
+    final active = selectedIndex == index ||
+        ((selectedIndex == 5 ||
+                selectedIndex == 6 ||
+                selectedIndex == 7 ||
+                selectedIndex == 8) &&
+            index == 4);
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
@@ -1062,10 +1276,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           child: Row(
             children: [
-              Icon(
-                icon,
-                color: active ? blue : muted,
-              ),
+              Icon(icon, color: active ? blue : muted),
               const SizedBox(width: 13),
               Text(
                 title,
@@ -1110,11 +1321,11 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: GestureDetector(
                   onTap: _openTransactions,
                   child: Container(
-                    width: 58,
-                    height: 58,
+                    width: 48,
+                    height: 48,
                     decoration: BoxDecoration(
                       color: blue,
-                      borderRadius: BorderRadius.circular(20),
+                      borderRadius: BorderRadius.circular(17),
                       boxShadow: [
                         BoxShadow(
                           color: blue.withValues(alpha: 0.25),
@@ -1126,12 +1337,13 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: const Icon(
                       Icons.add_rounded,
                       color: Colors.white,
-                      size: 34,
+                      size: 30,
                     ),
                   ),
                 ),
               ),
             ),
+            _mobileItem(Icons.savings_rounded, 'Anggaran', 3),
             _mobileItem(Icons.bar_chart_rounded, 'Statistik', 2),
             _mobileItem(Icons.person_rounded, 'Profil', 4),
           ],
@@ -1145,7 +1357,12 @@ class _HomeScreenState extends State<HomeScreen> {
     String title,
     int index,
   ) {
-    final active = selectedIndex == index;
+    final active = selectedIndex == index ||
+        ((selectedIndex == 5 ||
+                selectedIndex == 6 ||
+                selectedIndex == 7 ||
+                selectedIndex == 8) &&
+            index == 4);
 
     return Expanded(
       child: InkWell(
@@ -1180,43 +1397,9 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
-
-  Widget _buildComingSoon() {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(
-            Icons.construction_rounded,
-            size: 48,
-            color: blue,
-          ),
-          const SizedBox(height: 12),
-          Text(
-            'Halaman sedang disiapkan',
-            style: TextStyle(
-              color: darkBlue,
-              fontSize: 17,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Fitur ini akan segera tersedia.',
-            style: TextStyle(color: muted),
-          ),
-          const SizedBox(height: 16),
-          TextButton(
-            onPressed: () => setState(() => selectedIndex = 0),
-            child: const Text('Kembali ke Beranda'),
-          ),
-        ],
-      ),
-    );
-  }
 }
 
-// WIDGET DIALOG SALDO AWAL
+// DIALOG SALDO AWAL
 
 class _OpeningBalanceDialog extends StatefulWidget {
   final int initialBalance;
@@ -1238,7 +1421,6 @@ class _OpeningBalanceDialogState
   @override
   void initState() {
     super.initState();
-
     controller = TextEditingController(
       text: widget.initialBalance.toString(),
     );
