@@ -1,8 +1,8 @@
 # MoneyNote
 
-**MoneyNote** adalah aplikasi pencatatan keuangan pribadi berbasis Flutter yang membantu pengguna mengelola pemasukan, pengeluaran, dan anggaran bulanan dengan lebih mudah.
+**MoneyNote** adalah aplikasi pencatatan keuangan pribadi berbasis Flutter yang membantu pengguna mengelola pemasukan, pengeluaran, dan anggaran bulanan dengan lebih mudah dan teratur.
 
-Aplikasi ini dibuat sebagai proyek Ujian Akhir Semester (UAS) mata kuliah Pemrograman Mobile.
+Aplikasi ini dikembangkan sebagai proyek Ujian Akhir Semester (UAS) mata kuliah Pemrograman Mobile.
 
 ## Fitur Aplikasi
 
@@ -13,7 +13,7 @@ Aplikasi ini dibuat sebagai proyek Ujian Akhir Semester (UAS) mata kuliah Pemrog
 - **Manajemen Kategori:** Mengelola kategori transaksi sesuai kebutuhan.
 - **Anggaran Bulanan:** Membuat dan memantau batas anggaran berdasarkan kategori.
 - **Riwayat Bulanan:** Melihat riwayat transaksi dan anggaran berdasarkan bulan.
-- **Statistik Keuangan:** Menampilkan ringkasan keuangan dalam bentuk grafik.
+- **Statistik Keuangan:** Menampilkan ringkasan dan informasi statistik keuangan.
 - **Profil Pengguna:** Mengelola informasi profil dan pilihan avatar.
 - **Pengingat dan Notifikasi:** Mendukung pengingat serta pemberitahuan terkait pengelolaan keuangan.
 
@@ -25,7 +25,6 @@ Aplikasi ini dibuat sebagai proyek Ujian Akhir Semester (UAS) mata kuliah Pemrog
 | Dart | Bahasa pemrograman |
 | SQLite (`sqflite`) | Penyimpanan data lokal |
 | Provider | Pengelolaan state aplikasi |
-| FL Chart | Visualisasi grafik statistik |
 | Intl | Format tanggal dan mata uang |
 | BCrypt | Pengamanan kata sandi |
 | UUID | Pembuatan ID unik |
@@ -44,18 +43,23 @@ Aplikasi ini tidak menggunakan sinkronisasi cloud, sehingga data pada satu peran
 ## Screenshot Aplikasi
 
 ### 1. Halaman Beranda
+
 ![Halaman Beranda](screenshots/beranda.jpeg)
 
 ### 2. Halaman Transaksi
+
 ![Halaman Transaksi](screenshots/transaksi.jpeg)
 
 ### 3. Halaman Anggaran
+
 ![Halaman Anggaran](screenshots/anggaran.jpeg)
 
 ### 4. Halaman Statistik
+
 ![Halaman Statistik](screenshots/statistik.jpeg)
 
 ### 5. Halaman Profil
+
 ![Halaman Profil](screenshots/profil.jpeg)
 
 ## Cara Menjalankan Aplikasi
@@ -96,26 +100,28 @@ flutter test
 ```
 
 Hasil pemeriksaan terakhir:
-- `flutter analyze`: Tidak ditemukan masalah.
-- `flutter test`: Seluruh pengujian yang tersedia berhasil dijalankan.
 
-Aplikasi juga telah dicoba pada perangkat Android.
+- `flutter analyze`: Tidak ditemukan masalah analisis kode.
+- `flutter test`: Satu pengujian otomatis berhasil dijalankan.
+
+Aplikasi juga telah dipasang dan proses login telah dicoba pada perangkat Android.
 
 ## Build APK
 
-Proses build APK release dilakukan secara otomatis menggunakan GitHub Actions.
+Aplikasi MoneyNote telah dibuat dalam versi APK release. Proses build juga didukung oleh GitHub Actions untuk membantu otomatisasi pembuatan APK.
 
-File APK dapat diakses melalui halaman GitHub Releases setelah versi aplikasi diterbitkan:
+File APK versi 1.0.0 dapat diunduh melalui halaman GitHub Releases berikut:
 
-[Download APK MoneyNote](https://github.com/rizkywahyusaputri02-svg/uas-pemrogramanmobile-701240079-moneynote/releases/latest)
+[**Download APK MoneyNote v1.0.0**](https://github.com/rizkywahyusaputri02-svg/uas-pemrogramanmobile-701240079-moneynote/releases/latest)
 
 ## Video Demonstrasi
 
-Tautan video demonstrasi aplikasi akan ditambahkan setelah video diunggah.
+Tautan video demonstrasi aplikasi akan ditambahkan setelah video selesai dibuat dan diunggah.
 
 ## Informasi Pengembang
 
 | Keterangan | Identitas |
+|---|---|
 | Nama | Rizky Wahyu Saputri |
 | NIM | 701240079 |
 | Kelas | 5C - Sistem Informasi |
@@ -125,7 +131,6 @@ Tautan video demonstrasi aplikasi akan ditambahkan setelah video diunggah.
 
 ## Repository
 
-Source code aplikasi dapat dilihat melalui GitHub:
+Source code aplikasi MoneyNote dapat dilihat melalui GitHub:
 
-[GitHub - MoneyNote](https://github.com/rizkywahyusaputri02-svg/uas-pemrogramanmobile-701240079-moneynote)
-
+[**GitHub Repository - MoneyNote**](https://github.com/rizkywahyusaputri02-svg/uas-pemrogramanmobile-701240079-moneynote)
