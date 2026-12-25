@@ -134,3 +134,9 @@ Tautan video demonstrasi aplikasi akan ditambahkan setelah video selesai dibuat 
 Source code aplikasi MoneyNote dapat dilihat melalui GitHub:
 
 [**GitHub Repository - MoneyNote**](https://github.com/rizkywahyusaputri02-svg/uas-pemrogramanmobile-701240079-moneynote)
+
+## Video Demonstrasi
+
+Video penjelasan dan demonstrasi aplikasi MoneyNote dapat ditonton melalui tautan berikut:
+
+[Video Penjelasan Aplikasi MoneyNote](https://youtu.be/U87iawibmlc?is=hNP0Vxfec25jc_TZ)
